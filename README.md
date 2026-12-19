@@ -16,6 +16,7 @@ Live navigation needs GPS, and browsers generally share GPS only with pages open
 - Road closures in Illinois, Wisconsin and Florida: driving routes go around them, and are checked again every five minutes on the road
 - A preview that plays a route without GPS
 - Light and dark themes, miles or kilometers, both taken from your device
+- A pirate treasure map and a separate pirate voice, both switched on from the skull button. Left and right are always spoken
 
 There is no live traffic, so arrival times assume clear roads.
 
