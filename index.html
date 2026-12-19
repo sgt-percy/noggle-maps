@@ -238,6 +238,7 @@ try {
   map.on('movestart', e => { if (e.originalEvent && state.nav) { state.nav.follow = false; paintMe(); } });
   if (pirate) useStyle();
   darkQ.addEventListener('change', () => { if (!pirate) useStyle(); });
+  map.on('idle', scatter);
   map.on('rotate', () => { $('rose').firstElementChild.style.transform = `rotate(${-map.getBearing()}deg)`; });
   setTimeout(showMapFailure, 12000);
 } catch { showMapFailure(); }
@@ -924,6 +925,7 @@ function onFix(f) {
   trip[0].textContent = fmtTime(secs);
   trip[1].textContent = `${fmtDist(left)}, ${n.live ? `arrive ${arrival(secs)}` : 'preview'}`;
 
+  if (pirate && Date.now() - (n.herd || 0) > 4000) { n.herd = Date.now(); scatter(); }
   if (n.live && n.lost >= 3 && Date.now() - n.tried > 8000) reroute(f);
   else if (n.live && state.mode === 'car' && !lost && Date.now() - n.checked > 300000) recheck(f);
 }
@@ -974,20 +976,74 @@ const BEASTS = {
   ship: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#b07a45" d="M22 76q8 26 30 28h66q24-2 34-34l-28 8H46z"/><path d="M60 76V14M104 76V22M30 80l-18-12"/><path fill="#f5e6c0" d="M62 20q30 8 24 26-12-5-24-1zM62 48q34 7 28 25-14-6-28-2zM106 28q24 6 20 21-10-4-20-1zM106 52q28 6 23 21-11-4-23-1z"/><path fill="#a3201a" d="M60 14h-20l6-5-6-5h20z"/>${WAVES}</svg>`,
   serpent: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#8fa37a" d="M10 104q12-40 24-40t22 40h-14q-4-20-8-20t-10 20zM64 104q14-56 28-56t26 56h-15q-6-34-11-34t-13 34zM124 104q-6-40 2-62t24-18l14 10-18 4q-10 8-8 66z"/><circle cx="147" cy="30" r="2" fill="#4b2e12"/><path d="M164 34l-6 5M134 22l-4-10 10 6M92 48l-2-10 8 8M33 64l-3-9 8 7" stroke-width="2.500"/>${WAVES}</svg>`,
   kraken: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#b5704a" d="M56 84c-8-32 4-64 28-64s36 32 28 64z"/><circle cx="74" cy="62" r="5" fill="#f5e6c0"/><circle cx="94" cy="62" r="5" fill="#f5e6c0"/><circle cx="74" cy="63" r="1.500" fill="#4b2e12"/><circle cx="94" cy="63" r="1.500" fill="#4b2e12"/><path stroke-width="8" stroke="#4b2e12" d="M58 84c-18 8-30 0-28-18s-12-20-14-8M66 88c-8 16-24 18-34 10M110 84c18 8 30 0 28-18s12-20 14-8M102 88c8 16 24 18 34 10"/><path stroke-width="3.500" stroke="#c98a5e" d="M58 84c-18 8-30 0-28-18s-12-20-14-8M66 88c-8 16-24 18-34 10M110 84c18 8 30 0 28-18s12-20 14-8M102 88c8 16 24 18 34 10"/>${WAVES}</svg>`,
+  whale: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#86a0a6" d="M12 74q6-38 58-38 46 2 56 42 8-16-4-30 14 0 20 12 8-16 20-14-4 18-18 26-4 30-34 32H32q-20-8-20-30z"/><path d="M14 80q20 8 36 0M56 32q0-14-14-16M56 32q0-16 16-16" stroke-width="3"/><circle cx="38" cy="66" r="3" fill="#4b2e12"/>${WAVES}</svg>`,
+  dragon: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#b86a45" d="M82 72Q96 34 80 4q18 8 24 30 4 22-10 40z"/><path fill="#a44f37" d="M20 96q14-26 42-24 24 2 34-16 6-12 3-27 11-13 29-7l25 7-1 10-22 4q-10 2-10 14-2 30-28 40-32 8-48 0-14-4-30 12-2-7 6-13z"/><path fill="#a44f37" d="M15 108l-12-6 3 15 14-1z"/><path fill="#d48a5a" d="M74 78Q70 34 30 4q8 14 2 26 14-1 15 14 12-1 13 13 9 4 14 21z"/><path d="M60 101v13h-9M92 97l5 16h-10M104 24l-10-13M112 20l-3-14M64 64Q58 34 38 14M97 62l10 5M92 73l9 6"/><path d="M132 41l3 5 3-6 3 4" stroke-width="2.500"/><circle cx="122" cy="31" r="2.400" fill="#4b2e12"/><circle cx="147" cy="33" r="1.200" fill="#4b2e12"/><path fill="#e8a03a" stroke-width="2.500" d="M153 40q10-6 14 2-6 1-6 8-5-5-8-10z"/></svg>`,
+  snake: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path stroke-width="19" d="M28 102h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path stroke-width="12" stroke="#7d9a5c" d="M28 102h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path stroke-width="12" stroke="#b9c26a" stroke-linecap="butt" stroke-dasharray="4 14" d="M28 102h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path fill="#7d9a5c" d="M96 34q-4-20 12-22 18 0 24 12-8 12-36 10z"/><circle cx="113" cy="20" r="2.200" fill="#4b2e12"/><path stroke="#a3201a" stroke-width="2.500" d="M132 25l12 3M144 28l7-4M144 28l5 6"/></svg>`,
+  cyclops: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#8a5a30" d="M122 108l20-66q8-18 20-6 6 12-6 22l-20 52z"/><path fill="#c79a68" d="M40 116q-2-36 42-38 46 2 48 38z"/><path fill="#d8ac78" d="M54 52q-2-34 30-34t30 34q0 32-30 32T54 52z"/><path fill="#f5e6c0" d="M76 20l8-17 8 17z"/><circle cx="84" cy="44" r="13" fill="#fbf0d8"/><circle cx="84" cy="45" r="4.500" fill="#4b2e12"/><path d="M68 28q16-9 32 0M68 66h32M76 66l3 6 3-6M88 66l3 6 3-6M54 50q-9-2-6 8M114 50q9-2 6 8M62 116l-4-14M106 116l4-14"/></svg>`,
+  sasquatch: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#8c6139" d="M68 24q4-16 18-16t18 16q2 8 0 14 20 10 23 38 3 17-6 18-9 0-11-18-3 10-2 22l11 18H97l-9-20-12 20H53l12-22q-3-14 0-22-10 15-20 21-11 2-8-9 17-20 29-42-1-10 2-18z"/><path fill="#d8b384" d="M76 28q10-9 20 0 1 14-10 14t-10-14z"/><circle cx="82" cy="30" r="1.800" fill="#4b2e12"/><circle cx="91" cy="30" r="1.800" fill="#4b2e12"/><path d="M83 37h7M78 56l4 6M92 54l3 7M84 70l3 7M98 72l2 6" stroke-width="2.500"/></svg>`,
+  phoenix: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#d8702c" d="M78 64Q58 22 10 22q16 10 14 20 12 0 15 12 14 2 30 18-4 22-22 42 22-8 33-22l5 28 7-28q11 14 33 22-18-20-22-42 16-16 30-18 3-12 15-12-2-10 14-20-48 0-68 42z"/><path fill="#efb443" stroke-width="2.500" d="M85 60q-13 18 0 38 13-20 0-38z"/><circle cx="85" cy="46" r="11" fill="#d8702c"/><path fill="#efb443" d="M95 43l13 5-13 5z"/><path d="M80 36l-6-13M86 35l1-15M92 37l8-11"/><circle cx="88" cy="44" r="1.800" fill="#4b2e12"/></svg>`,
+  unicorn: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#fbf0d8" d="M44 116q0-46 24-72 8-14 24-16l7-13 6 18q8 8 17 29 8 11 2 18-8 7-19-3-9-2-15 1 3 20 16 38z"/><path fill="#a3201a" d="M68 44Q42 52 38 84q-4 18-18 28 24 2 29-20 5-30 27-50 8-10 17-13-15-5-25 15z"/><path fill="#efb443" d="M104 30l36-27-27 37z"/><path d="M114 25l5 6M123 18l4 5" stroke-width="2.500"/><circle cx="101" cy="50" r="2.600" fill="#4b2e12"/><circle cx="118" cy="72" r="1.600" fill="#4b2e12"/></svg>`,
 };
 const LAIRS = [['kraken', 'Here be krakens', -87.02, 43.05], ['serpent', 'Beware the serpent', -87.6, 47.65], ['ship', 'Plunderers', -82.2, 44.9], ['ship', 'Buccaneer waters', -87.2, 26.6], ['kraken', 'Here be krakens', -92.5, 24.6],
   ['serpent', 'Here be dragons', -77.2, 29.3], ['ship', 'The Spanish Main', -75.5, 14.6], ['kraken', 'The Maelstrom', -52, 33], ['ship', 'Trade winds', -38, 18], ['serpent', 'Here be dragons', -30, 46], ['serpent', 'Uncharted waters', -130, 36],
   ['ship', 'The South Seas', -125, -12], ['kraken', 'Here be krakens', -150, 12], ['serpent', 'Here be dragons', -18, -22], ['ship', 'Spice route', 72, -8], ['kraken', 'Here be krakens', 160, 25], ['serpent', 'Here be dragons', 18.5, 34.6], ['ship', 'Longships', 3, 56.4], ['serpent', 'Uncharted waters', 160, -38]];
+/* The roaming ones: a grid over the world, most cells empty, the rest holding one creature that suits the ground under it.
+   The seed changes each time the map is opened and stays put while it is open. */
+const ROAMERS = {
+  sea: [['kraken', 'Here be krakens', 'Tentacle deep'], ['serpent', 'Beware the serpent', 'Serpent water'], ['whale', 'Leviathan', 'Thar she blows'], ['ship', 'Plunderers', 'Buccaneers']],
+  land: [['dragon', 'Here be dragons', "Dragon's lair"], ['snake', "Serpents' den", 'Mind the serpent'], ['cyclops', 'Cyclops country', 'One-eyed giants'], ['sasquatch', 'Sasquatch woods', 'Beast sighted'], ['phoenix', 'Phoenix nest', 'Firebird roost'], ['unicorn', 'Unicorn glade', 'Unicorn run']],
+};
+const seed = Math.floor(Math.random() * 1e9), met = new Map();
+let shown = '';
+function dice(...n) { // the same numbers always give the same rolls
+  let h = seed; for (const x of n) h = Math.imul(h ^ x, 2654435761) ^ (h >>> 13);
+  return () => { h = Math.imul(h ^ (h >>> 15), 2246822519) + 0x9e3779b9 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+}
+function scatter() {
+  if (!pirate || !styleReady || !map.getSource('roamers')) return;
+  const z = map.getZoom(), out = [], spots = [];
+  if (z > 3) {
+    const { width: w, height: h } = map.getContainer().getBoundingClientRect(), far = map.getPitch() > 20 ? h * .2 : 0; // leave the horizon empty
+    const grid = p => maplibregl.MercatorCoordinate.fromLngLat(p), ends = [[0, far], [w, far], [0, h], [w, h]].map(p => grid(map.unproject(p)));
+    const ready = map.areTilesLoaded();
+    if (z < 11) LAIRS.forEach(([, , x, y]) => spots.push(map.project([x, y])));
+    /* Two grids at once, so zooming in adds creatures instead of swapping them all. */
+    for (const level of [Math.floor(z) - 1, Math.floor(z)]) {
+      const n = 2.56 * 2 ** level, span = k => [Math.floor(Math.min(...ends.map(e => e[k])) * n), Math.floor(Math.max(...ends.map(e => e[k])) * n)], [x0, x1] = span('x'), [y0, y1] = span('y');
+      for (let x = x0; x <= x1 && x - x0 < 14; x++) for (let y = y0; y <= y1 && y - y0 < 14; y++) {
+        const roll = dice(level, x, y); if (roll() > .42) continue;
+        const key = `${level}/${x}/${y}`, at = new maplibregl.MercatorCoordinate((x + .1 + roll() * .8) / n, (y + .1 + roll() * .8) / n).toLngLat(), pick = roll(), call = roll(), p = map.project(at);
+        if (spots.some(s => Math.hypot(s.x - p.x, s.y - p.y) < 95)) continue;
+        if (!met.has(key)) {
+          if (!ready || p.x < 0 || p.y < far || p.x > w || p.y > h) continue;
+          const all = ROAMERS[map.queryRenderedFeatures(p).some(f => f.sourceLayer === 'water') ? 'sea' : 'land'], here = out.map(o => o[1].properties.icon);
+          const unseen = all.filter(k => !here.includes('beast-' + k[0])), kinds = unseen.length ? unseen : all, [kind, ...names] = kinds[Math.floor(pick * kinds.length)];
+          met.set(key, { type: 'Feature', properties: { icon: 'beast-' + kind, name: names[Math.floor(call * names.length)] }, geometry: { type: 'Point', coordinates: at.toArray() } });
+        }
+        spots.push(p); out.push([key, met.get(key)]);
+      }
+    }
+  }
+  const now = out.map(o => o[0]).join(); if (now === shown) return;
+  shown = now; map.getSource('roamers').setData({ type: 'FeatureCollection', features: out.map(o => o[1]) });
+}
 function seaBeasts() {
   for (const [k, svg] of Object.entries(BEASTS)) {
     const i = new Image(168, 124);
     i.onload = () => { if (pirate && !map.hasImage('beast-' + k)) map.addImage('beast-' + k, i, { pixelRatio: 2 }); };
     i.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
-  map.addSource('beasts', { type: 'geojson', data: { type: 'FeatureCollection', features: LAIRS.map(([k, name, x, y]) => ({ type: 'Feature', properties: { icon: 'beast-' + k, name }, geometry: { type: 'Point', coordinates: [x, y] } })) } });
-  map.addLayer({ id: 'beasts', type: 'symbol', source: 'beasts', minzoom: 2, maxzoom: 11,
-    layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 2, .5, 5, .85, 9, 1.5], 'icon-allow-overlap': true, 'text-field': ['step', ['zoom'], '', 4, ['get', 'name']], 'text-font': ['Noto Sans Italic'], 'text-size': 14, 'text-anchor': 'top', 'text-offset': [0, 2.4], 'text-optional': true },
-    paint: { 'text-color': '#35594a', 'text-halo-color': '#c3d3c4', 'text-halo-width': 1.5 } });
+  const lairs = LAIRS.map(([k, name, x, y]) => ({ type: 'Feature', properties: { icon: 'beast-' + k, name }, geometry: { type: 'Point', coordinates: [x, y] } }));
+  /* Drawn under the route and the labels, and never pushing a street name off the map. */
+  const herd = (id, features, size, rest) => {
+    map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features } });
+    map.addLayer({ id, type: 'symbol', source: id, ...rest,
+      layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], ...size], 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+        'text-field': ['step', ['zoom'], '', 4, ['get', 'name']], 'text-font': ['Noto Sans Italic'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 2.5], 'text-optional': true, 'text-ignore-placement': true },
+      paint: { 'text-color': '#6b3a1a', 'text-halo-color': '#f5e6c0', 'text-halo-width': 1.5 } }, 'route-edge');
+  };
+  herd('beasts', lairs, [2, .5, 5, .85, 9, 1.4], { minzoom: 2, maxzoom: 11 });
+  shown = ''; herd('roamers', [], [3, .55, 9, .75, 16, .95], {});
 }
 function dressPage() {
   document.documentElement.classList.toggle('pirate', pirate);
