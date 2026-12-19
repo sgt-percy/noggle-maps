@@ -662,9 +662,9 @@ async function recheck(f) {
   takeRoute(s, at, `Road closed ahead. ${fresh[0].c.what}. Taking another way. ${s.steps[0].text}`);
 }
 function takeRoute(r, at, say) {
-  const n = state.nav; state.route = r; state.from = { ...ME, at }; drawRoute();
+  const n = state.nav; state.route = r; state.from = { ...ME, at }; drawRoute(); voice.next = null;
   Object.assign(n, { seg: 0, along: 0, k: 0, spoken: 0, lost: 0, slack: Math.min(150, dist(at, r.coords[0])) });
-  speak(say, true);
+  speak(say, { urgent: true });
 }
 
 /* ---------- location ---------- */
@@ -703,12 +703,33 @@ $('me').addEventListener('click', async () => {
 
 /* ---------- navigation ---------- */
 let muted = !!store.get('nogglemaps.muted'), lock = null;
-function speak(t, now) {
+/* One sentence at a time. A sentence waits for the one before it; only the latest waits, and it is dropped if it no longer applies.
+   Something urgent cuts in, but not on a sentence that is nearly done or that is about the same turn. */
+const voice = { now: null, next: null, timer: 0 };
+const talkTime = t => 700 + t.split(/\s+/).length * 390;
+function speak(text, { urgent = false, about = null, ok = () => true } = {}) {
   if (muted || !window.speechSynthesis) return;
-  if (now) speechSynthesis.cancel(); // a turn that is due cuts off anything still being said
-  t = t.replace(/\b([NSEW])B\b/g, (m, d) => ({ N: 'northbound', S: 'southbound', E: 'eastbound', W: 'westbound' })[d]);
-  const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; speechSynthesis.speak(u);
+  const item = { text, urgent, about, ok }, cur = voice.now;
+  if (!cur) return say(item);
+  voice.next = item;
+  if (urgent && cur.ends && cur.ends - Date.now() > 1800 && (about == null || cur.about !== about)) { speechSynthesis.cancel(); spoken(cur); }
 }
+function say(item) {
+  const t = item.ok() && (typeof item.text === 'function' ? item.text() : item.text);
+  if (!t) return;
+  const out = t.replace(/\b([NSEW])B\b/g, (m, d) => ({ N: 'northbound', S: 'southbound', E: 'eastbound', W: 'westbound' })[d]);
+  const u = new SpeechSynthesisUtterance(out); u.lang = 'en-US';
+  voice.now = item; item.u = u; item.ends = Date.now() + talkTime(out);
+  u.onend = u.onerror = () => spoken(item);
+  clearTimeout(voice.timer); voice.timer = setTimeout(() => spoken(item), talkTime(out) * 2 + 2000); // some phones never report the end
+  speechSynthesis.speak(u);
+}
+function spoken(item) {
+  if (voice.now !== item) return;
+  clearTimeout(voice.timer); item.ends = 0;
+  voice.timer = setTimeout(() => { voice.now = null; const n = voice.next; voice.next = null; if (n) say(n); }, 300); // a breath between sentences
+}
+function hush() { clearTimeout(voice.timer); voice.now = voice.next = null; window.speechSynthesis?.cancel(); }
 async function keepAwake() { try { if (state.nav && !document.hidden) lock = await navigator.wakeLock?.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', keepAwake);
 
@@ -730,14 +751,14 @@ function begin(live) {
     const n = state.nav; if (!n) return;
     const st = state.route.steps[n.k], v = Math.max(1, st.len / Math.max(1, st.time)) || 1, p = pointAt(d);
     onFix({ at: p.at, heading: p.dir, speed: v, acc: 5 });
-    d = Math.min(d + v * rate, state.route.total);
+    d = Math.min(d + v * (voice.now ? 1 : rate), state.route.total); // real speed while it talks, quicker in between
   };
   tick(); state.nav && (state.nav.sim = setInterval(tick, 1000));
 }
 function finish(arrived) {
   const n = state.nav; if (!n) return;
   clearInterval(n.sim); state.nav = null; lock?.release?.().catch(() => {}); lock = null;
-  if (!arrived) window.speechSynthesis?.cancel();
+  if (!arrived) hush();
   document.body.classList.remove('nav'); $('sign').hidden = $('trip').hidden = true;
   marks.me?.getElement().classList.remove('arrow'); marks.me?.setRotation(0);
   mark('me', state.fix?.at); paintMe();
@@ -750,7 +771,7 @@ function finish(arrived) {
   showRoute(); requestAnimationFrame(() => fit(bounds(state.route.coords)));
 }
 $('end').addEventListener('click', () => finish(false));
-$('mute').addEventListener('click', () => { muted = !muted; store.set('nogglemaps.muted', muted); paintMute(); if (muted) window.speechSynthesis?.cancel(); });
+$('mute').addEventListener('click', () => { muted = !muted; store.set('nogglemaps.muted', muted); paintMute(); if (muted) hush(); });
 function paintMute() { $('mute').setAttribute('aria-pressed', muted); }
 
 /* Nearest point of the route: looks just ahead first, so loops and out-and-back roads don't confuse it. */
@@ -783,7 +804,7 @@ function onFix(f) {
   if (!lost) { n.seg = hit.i; n.along = hit.along; }
 
   const left = r.total - n.along;
-  if (!lost && (left < (state.mode === 'car' ? 25 : 12))) { speak(n.live ? 'You have arrived.' : 'You would arrive here.', true); return finish(true); }
+  if (!lost && (left < (state.mode === 'car' ? 25 : 12))) { speak(n.live ? 'You have arrived.' : 'You would arrive here.', { urgent: true }); return finish(true); }
 
   let k = n.k; while (k < r.steps.length - 2 && r.steps[k + 1].at <= n.along + 5) k++;
   while (k > 0 && r.steps[k].at > n.along + 40) k--;
@@ -791,9 +812,19 @@ function onFix(f) {
   const cur = r.steps[k], next = r.steps[k + 1] || cur, d = Math.max(0, next.at - n.along);
 
   if (!lost) {
-    const soon = Math.max(feel.near, f.speed * 7);
-    if (d <= soon) { if (n.spoken < 2) speak(next.text, true); n.spoken = 2; }
-    else if (d <= feel.far && d > soon * 1.6 && n.spoken < 1) { speak(`In ${fmtDist(d, true)}, ${next.text[0].toLowerCase()}${next.text.slice(1)}`); n.spoken = 1; }
+    const soon = Math.max(feel.near, f.speed * 8), after = r.steps[k + 2], low = x => x[0].toLowerCase() + x.slice(1);
+    const about = `${r.length}/${k + 1}`, same = () => state.nav === n && state.route === r && n.k === k;
+    if (d <= soon) {
+      /* Two turns close together are called as one, so that the second call doesn't land on the first. */
+      const both = after && next.type !== 'arrive' && after.at - next.at < Math.max(90, f.speed * 7);
+      if (n.spoken < 2 && n.called !== about) speak(both ? `${next.text}, then ${low(after.text)}` : next.text, { urgent: true, about, ok: same });
+      if (both) n.called = `${r.length}/${k + 2}`;
+      n.spoken = 2;
+    } else if (d <= feel.far && n.spoken < 1 && n.called !== about) {
+      const text = () => `In ${fmtDist(Math.max(0, next.at - n.along), true)}, ${low(next.text)}`;
+      /* Only when there is time to finish it before the turn itself is called. */
+      if ((d - soon) / Math.max(1, f.speed) * 1000 > talkTime(text()) + 1500) { speak(text, { about, ok: () => same() && n.spoken < 2 }); n.spoken = 1; }
+    }
   }
 
   const ahead = pointAt(Math.min(r.total, n.along + 12));
