@@ -111,7 +111,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 .pirate :is(.go,#modes button,#skins label){font-size:21px}.pirate #card h2{font-size:32px}.pirate #trip b{font-size:32px}
 .pirate :is(#find,#card,#skins){box-shadow:var(--shadow),inset 0 0 0 1.5px #b58a4a,inset 0 0 26px #b07a2c55}
 .pirate #list b{font-weight:400;font-size:19px}.pirate #card .note{font-weight:400}
-.pirate #paper{display:block;position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,#0000 52%,#7a451633 82%,#4a230a99 100%),var(--grain,none)}
+.pirate #paper{display:block;position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,#0000 52%,#7a451633 82%,#4a230a99 100%)}
 .pirate #sign{border-radius:8px;padding:6px;background:#6b4020 repeating-linear-gradient(178.6deg,#0000 0 13px,#2b140640 13px 14px,#0000 14px 31px,#ffd79a1c 31px 33px);box-shadow:var(--shadow),inset 0 2px 0 #b07a45,inset 0 -3px 0 #38200f}
 .pirate #sign>div{border:0;border-radius:4px;color:#ffe9b8;text-shadow:0 2px 0 #2b1406;background:radial-gradient(circle at 9px 9px,#2b1406 0 3px,#0000 4px),radial-gradient(circle at calc(100% - 9px) 9px,#2b1406 0 3px,#0000 4px),radial-gradient(circle at 9px calc(100% - 9px),#2b1406 0 3px,#0000 4px),radial-gradient(circle at calc(100% - 9px) calc(100% - 9px),#2b1406 0 3px,#0000 4px)}
 .pirate #sign b{font-size:40px}.pirate #sign span{font-size:23px;font-weight:400}
@@ -255,7 +255,7 @@ function dressStyle() {
   if (pirate) {
     line('route-edge', '#f8ebc8', 9); line('route-line', '#a3201a', 6);
     map.setLayoutProperty('route-line', 'line-cap', 'butt'); map.setPaintProperty('route-line', 'line-dasharray', [1.7, 1]);
-    seaBeasts();
+    seaBeasts(); grain();
   } else {
     line('route-edge', night ? '#0b2247' : '#0f3c8f', 9); line('route-line', night ? '#5c9bff' : '#2f74ea', 6);
   }
@@ -978,12 +978,29 @@ const BEASTS = {
   kraken: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#b5704a" d="M56 84c-8-32 4-64 28-64s36 32 28 64z"/><circle cx="74" cy="62" r="5" fill="#f5e6c0"/><circle cx="94" cy="62" r="5" fill="#f5e6c0"/><circle cx="74" cy="63" r="1.500" fill="#4b2e12"/><circle cx="94" cy="63" r="1.500" fill="#4b2e12"/><path stroke-width="8" stroke="#4b2e12" d="M58 84c-18 8-30 0-28-18s-12-20-14-8M66 88c-8 16-24 18-34 10M110 84c18 8 30 0 28-18s12-20 14-8M102 88c8 16 24 18 34 10"/><path stroke-width="3.500" stroke="#c98a5e" d="M58 84c-18 8-30 0-28-18s-12-20-14-8M66 88c-8 16-24 18-34 10M110 84c18 8 30 0 28-18s12-20 14-8M102 88c8 16 24 18 34 10"/>${WAVES}</svg>`,
   whale: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#86a0a6" d="M12 74q6-38 58-38 46 2 56 42 8-16-4-30 14 0 20 12 8-16 20-14-4 18-18 26-4 30-34 32H32q-20-8-20-30z"/><path d="M14 80q20 8 36 0M56 32q0-14-14-16M56 32q0-16 16-16" stroke-width="3"/><circle cx="38" cy="66" r="3" fill="#4b2e12"/>${WAVES}</svg>`,
   dragon: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#b86a45" d="M82 72Q96 34 80 4q18 8 24 30 4 22-10 40z"/><path fill="#a44f37" d="M20 96q14-26 42-24 24 2 34-16 6-12 3-27 11-13 29-7l25 7-1 10-22 4q-10 2-10 14-2 30-28 40-32 8-48 0-14-4-30 12-2-7 6-13z"/><path fill="#a44f37" d="M15 108l-12-6 3 15 14-1z"/><path fill="#d48a5a" d="M74 78Q70 34 30 4q8 14 2 26 14-1 15 14 12-1 13 13 9 4 14 21z"/><path d="M60 101v13h-9M92 97l5 16h-10M104 24l-10-13M112 20l-3-14M64 64Q58 34 38 14M97 62l10 5M92 73l9 6"/><path d="M132 41l3 5 3-6 3 4" stroke-width="2.500"/><circle cx="122" cy="31" r="2.400" fill="#4b2e12"/><circle cx="147" cy="33" r="1.200" fill="#4b2e12"/><path fill="#e8a03a" stroke-width="2.500" d="M153 40q10-6 14 2-6 1-6 8-5-5-8-10z"/></svg>`,
-  snake: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path stroke-width="19" d="M28 102h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path stroke-width="12" stroke="#7d9a5c" d="M28 102h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path stroke-width="12" stroke="#b9c26a" stroke-linecap="butt" stroke-dasharray="4 14" d="M28 102h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path fill="#7d9a5c" d="M96 34q-4-20 12-22 18 0 24 12-8 12-36 10z"/><circle cx="113" cy="20" r="2.200" fill="#4b2e12"/><path stroke="#a3201a" stroke-width="2.500" d="M132 25l12 3M144 28l7-4M144 28l5 6"/></svg>`,
+  snake: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path stroke-width="19" d="M28 100h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path stroke-width="12" stroke="#7d9a5c" d="M28 100h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path stroke-width="12" stroke="#b9c26a" stroke-linecap="butt" stroke-dasharray="4 14" d="M28 100h92q24-2 20-18-4-12-26-12H62q-22 0-20-14 2-11 22-11h26q20-1 17-15"/><path fill="#7d9a5c" d="M96 34q-4-20 12-22 18 0 24 12-8 12-36 10z"/><circle cx="113" cy="20" r="2.200" fill="#4b2e12"/><path stroke="#a3201a" stroke-width="2.500" d="M132 25l12 3M144 28l7-4M144 28l5 6"/></svg>`,
   cyclops: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#8a5a30" d="M122 108l20-66q8-18 20-6 6 12-6 22l-20 52z"/><path fill="#c79a68" d="M40 116q-2-36 42-38 46 2 48 38z"/><path fill="#d8ac78" d="M54 52q-2-34 30-34t30 34q0 32-30 32T54 52z"/><path fill="#f5e6c0" d="M76 20l8-17 8 17z"/><circle cx="84" cy="44" r="13" fill="#fbf0d8"/><circle cx="84" cy="45" r="4.500" fill="#4b2e12"/><path d="M68 28q16-9 32 0M68 66h32M76 66l3 6 3-6M88 66l3 6 3-6M54 50q-9-2-6 8M114 50q9-2 6 8M62 116l-4-14M106 116l4-14"/></svg>`,
   sasquatch: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#8c6139" d="M68 24q4-16 18-16t18 16q2 8 0 14 20 10 23 38 3 17-6 18-9 0-11-18-3 10-2 22l11 18H97l-9-20-12 20H53l12-22q-3-14 0-22-10 15-20 21-11 2-8-9 17-20 29-42-1-10 2-18z"/><path fill="#d8b384" d="M76 28q10-9 20 0 1 14-10 14t-10-14z"/><circle cx="82" cy="30" r="1.800" fill="#4b2e12"/><circle cx="91" cy="30" r="1.800" fill="#4b2e12"/><path d="M83 37h7M78 56l4 6M92 54l3 7M84 70l3 7M98 72l2 6" stroke-width="2.500"/></svg>`,
   phoenix: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#d8702c" d="M78 64Q58 22 10 22q16 10 14 20 12 0 15 12 14 2 30 18-4 22-22 42 22-8 33-22l5 28 7-28q11 14 33 22-18-20-22-42 16-16 30-18 3-12 15-12-2-10 14-20-48 0-68 42z"/><path fill="#efb443" stroke-width="2.500" d="M85 60q-13 18 0 38 13-20 0-38z"/><circle cx="85" cy="46" r="11" fill="#d8702c"/><path fill="#efb443" d="M95 43l13 5-13 5z"/><path d="M80 36l-6-13M86 35l1-15M92 37l8-11"/><circle cx="88" cy="44" r="1.800" fill="#4b2e12"/></svg>`,
   unicorn: `<svg ${INK} width="168" height="124" viewBox="0 0 168 124"><path fill="#fbf0d8" d="M44 116q0-46 24-72 8-14 24-16l7-13 6 18q8 8 17 29 8 11 2 18-8 7-19-3-9-2-15 1 3 20 16 38z"/><path fill="#a3201a" d="M68 44Q42 52 38 84q-4 18-18 28 24 2 29-20 5-30 27-50 8-10 17-13-15-5-25 15z"/><path fill="#efb443" d="M104 30l36-27-27 37z"/><path d="M114 25l5 6M123 18l4 5" stroke-width="2.500"/><circle cx="101" cy="50" r="2.600" fill="#4b2e12"/><circle cx="118" cy="72" r="1.600" fill="#4b2e12"/></svg>`,
 };
+/* Turns a coloured drawing into a pen sketch: one sepia ink, a thin parchment wash, hatching on the shaded side and a slightly shaky line. */
+function sketch(svg) {
+  const ink = '#5f4122', body = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>')).replace(/#4b2e12/g, ink);
+  const shapes = (body.match(/<(?:path|circle)[^>]*fill="#[^>]*>/g) || []).filter(s => !s.includes(`fill="${ink}"`));
+  const line = body.replace(/fill="#(?!5f4122)[0-9a-f]{6}"/g, 'fill="url(#wash)"').replace(/stroke="#(?!5f4122)[0-9a-f]{6}"( stroke-linecap="butt")?( stroke-dasharray)?/g, (m, cap, dash) => dash ? `stroke="${ink}" stroke-opacity=".45"${cap || ''}${dash}` : 'stroke="#ead7a6"').replace('stroke-dasharray="4 14"', 'stroke-dasharray="1.5 5"').replace(/stroke="#ead7a6" stroke-width="2.500"/g, `stroke="${ink}" stroke-width="1.800"`);
+  const shade = shapes.map(s => s.replace(/fill="#[0-9a-f]{6}"/, 'fill="url(#hatch)"').replace(/ stroke(-width)?="[^"]*"/g, '').replace('/>', ' stroke="none"/>')).join('');
+  const thin = line.replace(/stroke-width="(3|3\.500)"/g, 'stroke-width="2"').replace(/stroke-width="2\.500"/g, 'stroke-width="1.600"').replace('stroke-width="19"', 'stroke-width="16"').replace('stroke-width="8"', 'stroke-width="5.600"');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="336" height="248" viewBox="0 0 168 124" fill="none" stroke="${ink}" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><defs>
+    <linearGradient id="wash" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="168" y2="124"><stop stop-color="#f2e2b6" stop-opacity=".75"/><stop offset="1" stop-color="#cfae74" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="30" y1="10" x2="130" y2="110"><stop offset=".25" stop-color="#000"/><stop offset=".8" stop-color="#fff"/></linearGradient>
+    <mask id="dim" maskUnits="userSpaceOnUse" x="0" y="0" width="168" height="124"><rect width="168" height="124" fill="url(#fade)" stroke="none"/></mask>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 2h4" stroke="${ink}" stroke-width=".9"/></pattern>
+    <filter id="shaky" filterUnits="userSpaceOnUse" x="0" y="0" width="168" height="124"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter>
+    <filter id="again" filterUnits="userSpaceOnUse" x="0" y="0" width="168" height="124"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="31"/><feDisplacementMap in="SourceGraphic" scale="7"/></filter></defs>
+    <g filter="url(#shaky)">${thin}<g mask="url(#dim)">${shade}</g></g>
+    <g filter="url(#again)" opacity=".35">${thin.replace(/fill="url\(#wash\)"/g, 'fill="none"').replace(/<[^>]*stroke="#ead7a6"[^>]*>/g, '').replace(/stroke-width="[\d.]+"/g, 'stroke-width="1.100"').replace(/<path stroke-width="1\.100" d="M28 100[^>]*>/g, '')}</g></svg>`;
+}
 const LAIRS = [['kraken', 'Here be krakens', -87.02, 43.05], ['serpent', 'Beware the serpent', -87.6, 47.65], ['ship', 'Plunderers', -82.2, 44.9], ['ship', 'Buccaneer waters', -87.2, 26.6], ['kraken', 'Here be krakens', -92.5, 24.6],
   ['serpent', 'Here be dragons', -77.2, 29.3], ['ship', 'The Spanish Main', -75.5, 14.6], ['kraken', 'The Maelstrom', -52, 33], ['ship', 'Trade winds', -38, 18], ['serpent', 'Here be dragons', -30, 46], ['serpent', 'Uncharted waters', -130, 36],
   ['ship', 'The South Seas', -125, -12], ['kraken', 'Here be krakens', -150, 12], ['serpent', 'Here be dragons', -18, -22], ['ship', 'Spice route', 72, -8], ['kraken', 'Here be krakens', 160, 25], ['serpent', 'Here be dragons', 18.5, 34.6], ['ship', 'Longships', 3, 56.4], ['serpent', 'Uncharted waters', 160, -38]];
@@ -1029,9 +1046,9 @@ function scatter() {
 }
 function seaBeasts() {
   for (const [k, svg] of Object.entries(BEASTS)) {
-    const i = new Image(168, 124);
-    i.onload = () => { if (pirate && !map.hasImage('beast-' + k)) map.addImage('beast-' + k, i, { pixelRatio: 2 }); };
-    i.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+    const i = new Image(336, 248);
+    i.onload = () => { if (pirate && !map.hasImage('beast-' + k)) map.addImage('beast-' + k, i, { pixelRatio: 4 }); };
+    i.src = 'data:image/svg+xml,' + encodeURIComponent(sketch(svg));
   }
   const lairs = LAIRS.map(([k, name, x, y]) => ({ type: 'Feature', properties: { icon: 'beast-' + k, name }, geometry: { type: 'Point', coordinates: [x, y] } }));
   /* Drawn under the route and the labels, and never pushing a street name off the map. */
@@ -1040,10 +1057,25 @@ function seaBeasts() {
     map.addLayer({ id, type: 'symbol', source: id, ...rest,
       layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], ...size], 'icon-allow-overlap': true, 'icon-ignore-placement': true,
         'text-field': ['step', ['zoom'], '', 4, ['get', 'name']], 'text-font': ['Noto Sans Italic'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 2.5], 'text-optional': true, 'text-ignore-placement': true },
-      paint: { 'text-color': '#6b3a1a', 'text-halo-color': '#f5e6c0', 'text-halo-width': 1.5 } }, 'route-edge');
+      paint: { 'icon-opacity': .82, 'text-color': '#7d5f39', 'text-opacity': .9, 'text-halo-color': '#ecd8a8', 'text-halo-width': 1.2 } }, 'route-edge');
   };
   herd('beasts', lairs, [2, .5, 5, .85, 9, 1.4], { minzoom: 2, maxzoom: 11 });
   shown = ''; herd('roamers', [], [3, .55, 9, .75, 16, .95], {});
+}
+/* Paper grain, drawn once and laid on the map as a layer of its own, so that it pans, zooms and tilts with the streets. */
+let paper = null;
+function grain() {
+  if (!paper) {
+    const c = document.createElement('canvas'), S = 512; c.width = c.height = S; const g = c.getContext('2d');
+    for (let i = 0; i < 2600; i++) {
+      g.fillStyle = `rgba(${i % 3 ? '92,52,14' : '255,246,214'},${Math.random() * .16})`;
+      const x = Math.random() * S, y = Math.random() * S, a = .6 + Math.random() * 3.6, b = .4 + Math.random() * 1.8, turn = Math.random() * 3;
+      for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (Math.abs(x + dx - S / 2) < S / 2 + 6 && Math.abs(y + dy - S / 2) < S / 2 + 6) { g.beginPath(); g.ellipse(x + dx, y + dy, a, b, turn, 0, 7); g.fill(); } // wraps, so the sheets join without a seam
+    }
+    paper = g.getImageData(0, 0, S, S);
+  }
+  if (!map.hasImage('grain')) map.addImage('grain', paper, { pixelRatio: 2 });
+  map.addLayer({ id: 'grain', type: 'background', paint: { 'background-pattern': 'grain' } });
 }
 function dressPage() {
   document.documentElement.classList.toggle('pirate', pirate);
@@ -1053,9 +1085,6 @@ function dressPage() {
   const f = document.createElement('link'); f.id = 'fell'; f.rel = 'stylesheet';
   f.href = 'https://fonts.googleapis.com/css2?family=IM+Fell+English&family=Pirata+One&display=swap'; document.head.append(f);
   const d = f.cloneNode(); d.id = 'digits'; d.href = 'https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500&text=0123456789&display=swap'; document.head.append(d); // Fell's old-style 1 and 0 read as I and o
-  const c = document.createElement('canvas'); c.width = c.height = 220; const g = c.getContext('2d'); // paper grain, drawn once
-  for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${i % 3 ? '92,52,14' : '255,246,214'},${Math.random() * .13})`; g.beginPath(); g.ellipse(Math.random() * 220, Math.random() * 220, Math.random() * 2.2, Math.random() * 1.1, Math.random() * 3, 0, 7); g.fill(); }
-  document.documentElement.style.setProperty('--grain', `url(${c.toDataURL()})`);
 }
 $('skin').addEventListener('click', () => { const open = $('skins').hidden; $('skins').hidden = !open; $('skin').setAttribute('aria-expanded', open); });
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#skin,#skins')) { $('skins').hidden = true; $('skin').setAttribute('aria-expanded', false); } });
