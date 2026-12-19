@@ -51,6 +51,9 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 #card{left:0;right:0;bottom:0;max-height:56vh;overflow-y:auto;padding:18px 18px calc(16px + var(--b));border-radius:18px 18px 0 0}
 #card h2{margin:0;font-size:24px;line-height:1.15;font-weight:800;overflow-wrap:anywhere}
 #card p{margin:4px 0 0;color:var(--soft)}
+#card .note{margin-top:8px;font-size:15px}
+#card .note.bad{color:light-dark(#a81420,#ff9b9b);font-weight:600}
+#card .note.ok{color:var(--go);font-weight:600}
 .acts{display:flex;gap:8px;margin-top:14px}
 .acts button,#end{height:48px;padding:3px 22px 0;border-radius:12px;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--line)}
 .acts .go{flex:1;background:var(--go);color:var(--goink);box-shadow:none}
@@ -133,6 +136,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:
 /* ---------- services: all free, no keys, all built on OpenStreetMap data ---------- */
 const STYLE = d => `https://tiles.openfreemap.org/styles/${d ? 'dark' : 'liberty'}`;
 const PHOTON = 'https://photon.komoot.io';
+const VALHALLA = 'https://valhalla1.openstreetmap.de/route';
 const OSRM = m => `https://routing.openstreetmap.de/routed-${m}/route/v1/driving/`;
 
 const $ = id => document.getElementById(id);
@@ -176,13 +180,13 @@ const marks = {};
 
 function showMapFailure() {
   if (styleReady) return;
-  card(`<h2>The map can't load here</h2><p>It needs the internet and a full browser. If this is a preview inside another app, download the file and open it in Chrome.</p>`);
+  card(`<h2>The map can't load here</h2><p>It needs the internet and a full browser such as Chrome.</p>`);
 }
 try {
   const v = store.get('nogglemaps.view') || { center: [-97, 39], zoom: 3.2 };
   map = new maplibregl.Map({ container: 'map', style: STYLE(darkQ.matches), center: v.center, zoom: v.zoom, attributionControl: false, maxPitch: 60 });
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution:
-    '<a href="https://www.openstreetmap.org/fixthemap" target="_blank">Fix the map</a> · Search <a href="https://photon.komoot.io" target="_blank">Photon</a> · Routes <a href="https://routing.openstreetmap.de/about.html" target="_blank">OSRM/FOSSGIS</a>' }), 'bottom-left');
+    '<a href="https://www.openstreetmap.org/fixthemap" target="_blank">Fix the map</a> · Search <a href="https://photon.komoot.io" target="_blank">Photon</a> · Routes <a href="https://routing.openstreetmap.de/about.html" target="_blank">OSRM/Valhalla/FOSSGIS</a> · Closures: Florida DOT, Wisconsin DOT, gateway traffic information courtesy of the Illinois Department of Transportation' }), 'bottom-left');
   map.on('style.load', () => { styleReady = true; dressStyle(); });
   map.on('error', () => setTimeout(showMapFailure, 1500));
   map.on('moveend', () => { if (!state.nav) store.set('nogglemaps.view', { center: map.getCenter().toArray(), zoom: map.getZoom() }); });
@@ -202,6 +206,11 @@ function dressStyle() {
     paint: { 'line-color': color, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, w * .6, 14, w, 18, w * 2] } }, under);
   line('route-edge', darkQ.matches ? '#0b2247' : '#0f3c8f', 9);
   line('route-line', darkQ.matches ? '#5c9bff' : '#2f74ea', 6);
+  map.addSource('closures', { type: 'geojson', data: closureData() });
+  map.addLayer({ id: 'closure-line', type: 'line', source: 'closures', filter: ['==', ['geometry-type'], 'LineString'], minzoom: 9, layout: { 'line-cap': 'butt' },
+    paint: { 'line-color': '#c8202f', 'line-width': 5, 'line-dasharray': [1.2, .8] } });
+  map.addLayer({ id: 'closure-dot', type: 'circle', source: 'closures', filter: ['==', ['geometry-type'], 'Point'], minzoom: 9,
+    paint: { 'circle-radius': 7, 'circle-color': '#c8202f', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
   if (map.getSource('openmaptiles') && !layers.some(l => l['source-layer'] === 'poi'))
     map.addLayer({ id: 'poi-names', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 15, filter: ['<=', ['get', 'rank'], 20],
       layout: { 'text-field': ['coalesce', ['get', 'name_en'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 8 },
@@ -330,6 +339,8 @@ let tapN = 0;
 async function tapMap(e) {
   if (state.nav) return;
   if (document.activeElement?.matches('input')) { document.activeElement.blur(); return; }
+  const shut = map.getLayer('closure-dot') && map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ['closure-dot'] })[0];
+  if (shut) return toast(`Closed: ${shut.properties.what}`, 9000);
   const n = ++tapN, at = e.lngLat.wrap().toArray(), coords = `${at[1].toFixed(5)}, ${at[0].toFixed(5)}`;
   const poi = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]]).find(f => f.sourceLayer === 'poi' && f.properties.name);
   const p = { name: poi ? poi.properties.name_en || poi.properties.name : 'Dropped pin', sub: coords, at: poi ? poi.geometry.coordinates : at };
@@ -377,12 +388,15 @@ $('modes').addEventListener('click', e => { const m = e.target.dataset.m; if (m)
 
 let planN = 0, lastCall = 0;
 const cache = new Map();
+async function myTurn() {
+  const wait = lastCall + 1050 - Date.now(); lastCall = Math.max(Date.now(), lastCall + 1050);
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+}
 /* The routing server asks for at most one request a second. */
 async function fetchRoute(a, b, mode, heading) {
   const key = [mode, ...a, ...b].map(x => typeof x === 'number' ? x.toFixed(5) : x).join();
   if (!heading && cache.has(key)) return cache.get(key);
-  const wait = lastCall + 1050 - Date.now(); lastCall = Math.max(Date.now(), lastCall + 1050);
-  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  await myTurn();
   const xy = p => `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
   const r = await fetch(`${OSRM(mode)}${xy(a)};${xy(b)}?overview=false&geometries=geojson&steps=true${heading != null ? `&bearings=${Math.round(heading) % 360},60;` : ''}`);
   const j = await r.json();
@@ -401,6 +415,7 @@ async function plan() {
     if (n !== planN) return;
     state.route = r; drawRoute(); showRoute();
     requestAnimationFrame(() => fit(bounds([...r.coords, from.at, to.at])));
+    if (mode === 'car') checkPlan(r, n);
   } catch (e) {
     if (n === planN) card(e.none ? '<h2>No route found</h2><p>These two places may not be connected by road. Try another way to travel.</p>'
       : `<h2>Directions aren't responding</h2><p>Check your connection, then try again.</p><div class="acts"><button type="button" class="go" data-do="retry">Try again</button></div>`);
@@ -408,7 +423,7 @@ async function plan() {
 }
 function showRoute(open) {
   const r = state.route, live = state.from?.me;
-  card(`<h2>${fmtTime(r.time)}</h2><p>${fmtDist(r.length)}, arriving about ${arrival(r.time)}</p>
+  card(`<h2>${fmtTime(r.time)}</h2><p>${fmtDist(r.length)}, arriving about ${arrival(r.time)}</p>${closureNotes(r)}
     <div class="acts"><button type="button" class="go" data-do="${live ? 'start' : 'preview'}">${live ? 'Start' : 'Preview drive'.replace('drive', { car: 'drive', bike: 'ride', foot: 'walk' }[state.mode])}</button>
     <button type="button" data-do="steps" aria-expanded="${!!open}">${open ? 'Hide steps' : 'Steps'}</button></div>` +
     (open ? `<ol id="steps">${r.steps.map((s, i) => `<li><button type="button" data-step="${i}"><svg width="28" height="28" viewBox="0 0 24 24">${icon(s)}</svg><span>${esc(s.text)}</span><em>${s.len ? fmtDist(s.len) : ''}</em></button></li>`).join('')}</ol>` : ''));
@@ -416,7 +431,7 @@ function showRoute(open) {
 $('card').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const s = state.route?.steps[b.dataset.step];
-  if (s) return map.easeTo({ center: state.route.coords[s.i], zoom: 16.5, offset: wide() ? [200, 0] : [0, -innerHeight * .12] });
+  if (s) return map?.easeTo({ center: state.route.coords[s.i], zoom: 16.5, offset: wide() ? [200, 0] : [0, -innerHeight * .12] });
   ({ dir: openDirections, retry: plan, start: () => begin(true), preview: () => begin(false), steps: () => showRoute(b.getAttribute('aria-expanded') === 'false') })[b.dataset.do]?.();
 });
 
@@ -465,7 +480,7 @@ function readRoute(r) {
     }
     if (joins) { const p = steps[steps.length - 1]; p.time += s.duration; continue; }
     const exit = /^(roundabout|rotary)$/.test(m.type) && /^exit/.test(raw[k + 1]?.maneuver.type) ? raw[k + 1].name : '';
-    steps.push({ text: words(s, exit), type: m.type, mod: m.modifier || '', i, time: s.duration });
+    steps.push({ text: words(s, exit), road: `${s.name || ''} ${s.ref || ''}`, type: m.type, mod: m.modifier || '', i, time: s.duration });
   }
   if (coords.length === 1) { coords.push(coords[0]); cum.push(0); }
   const total = cum[cum.length - 1];
@@ -474,6 +489,184 @@ function readRoute(r) {
   let left = 0; for (const s of [...steps].reverse()) { left += s.time; s.left = left; }
   return { coords, cum, steps, total, length: r.distance, time: r.duration };
 }
+/* ---------- road closures: state transportation departments, no keys ---------- */
+const IDOT = n => `https://services2.arcgis.com/aIrBD8yn1TDTEXoz/arcgis/rest/services/${n}/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson`;
+const FEEDS = [
+  { state: 'Illinois', box: [-91.6, 36.9, -87, 42.52], url: IDOT('ClosureIncidents'), read: readIdotPlanned },
+  { state: 'Illinois', box: [-91.6, 36.9, -87, 42.52], url: IDOT('Travel_Midwest_Unplanned_Events'), read: readIdotLive },
+  { state: 'Wisconsin', box: [-92.95, 42.48, -86.7, 47.1], url: 'https://511wi.gov/api/wzdx', read: readWzdx },
+  { state: 'Florida', box: [-87.7, 24.4, -79.9, 31.05], url: 'https://api.depot.fdot.gov/wzdx-latest', read: readWzdx },
+];
+const heading4 = t => ({ n: 0, e: 90, s: 180, w: 270 })[(/\b([NSEW])B\b/.exec(t || '')?.[1] || /^(north|south|east|west)bound/i.exec(t || '')?.[1]?.[0] || '').toLowerCase()] ?? null;
+const calm = t => t !== t.toUpperCase() ? t : t.replace(/\bINT (\d)/g, 'I-$1').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\b(Nb|Sb|Eb|Wb|Us|Il|I)\b/g, c => c.toUpperCase()).replace(/\b(To|At|From|And|Of)\b/g, c => c.toLowerCase());
+function readIdotPlanned(j) {
+  return j.features.filter(f => f.geometry && /CLOSED/i.test(f.properties.ConstructionType || 'CLOSED')).map(f => {
+    const p = f.properties, raw = p.Location || p.St_Name || 'Road closed', what = calm(raw.replace(/^[A-Z .]+-(?=\S)/, ''));
+    return { pts: [f.geometry.coordinates], what, ramp: /RAMP|EXIT/i.test(raw), exact: true, dir: heading4(raw), start: +p.StartDate || 0, end: +p.EndDate || Infinity };
+  });
+}
+function readIdotLive(j) {
+  return j.features.filter(f => f.geometry && /true/i.test(f.properties.FullClosure)).map(f => {
+    const raw = f.properties.Location || '';
+    return { pts: [f.geometry.coordinates], what: raw.replace(/^full closure\s*/i, '').replace(/,[^,]+,[^,]+,\s*[A-Z]{2}$/, '') || 'Road closed', ramp: /\bramp\b/i.test(raw), exact: true, dir: heading4(raw), start: 0, end: Infinity };
+  });
+}
+function readWzdx(j) {
+  return j.features.filter(f => f.geometry && f.properties.vehicle_impact === 'all-lanes-closed' && f.properties.core_details?.event_type !== 'detour').map(f => {
+    const p = f.properties, c = p.core_details, g = f.geometry;
+    const text = (c.description || '').split(/\s*Detour:|\. Daily/i)[0];
+    return { pts: g.type === 'Point' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates.flat() : g.coordinates,
+      what: text.replace(/^(mainline|local road|system interchange)?\s*full closure (on )?/i, '').slice(0, 140) || (c.road_names || []).join(', ') || 'Road closed',
+      ramp: /\bramp\b/i.test(text), exact: false, dir: heading4(c.direction), names: (c.road_names || []).join(' '), start: Date.parse(p.start_date) || 0, end: Date.parse(p.end_date) || Infinity };
+  });
+}
+const store5 = new Map(); // feed url -> { t, list, busy }
+function loadFeed(f) {
+  const s = store5.get(f.url) || { t: 0, list: null, busy: null }; store5.set(f.url, s);
+  if (s.list && Date.now() - s.t < 300000) return Promise.resolve(s.list);
+  if (s.busy) return s.busy;
+  const ctl = new AbortController(), stop = setTimeout(() => ctl.abort(), 15000);
+  return s.busy = fetch(f.url, { signal: ctl.signal }).then(r => { if (!r.ok) throw Error(r.status); return r.json(); })
+    .then(j => { s.list = f.read(j); s.t = Date.now(); drawClosures(); return s.list; })
+    .catch(() => s.list && Date.now() - s.t < 3600000 ? s.list : null) // an hour-old list beats none
+    .finally(() => { clearTimeout(stop); s.busy = null; });
+}
+/* Closures for the states a route runs through. With `now`, only what is already loaded. */
+async function closuresFor(coords, now) {
+  const inside = b => coords.some(([x, y]) => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+  const feeds = FEEDS.filter(f => inside(f.box)), got = now ? feeds.map(f => store5.get(f.url)?.list ?? null) : await Promise.all(feeds.map(loadFeed));
+  const missing = [...new Set(feeds.filter((f, i) => !got[i]).map(f => f.state))];
+  return { list: got.flatMap(l => l || []), missing, states: [...new Set(feeds.map(f => f.state))].filter(s => !missing.includes(s)) };
+}
+const isOn = (c, secs = 0) => c.start < Date.now() + secs * 1000 && c.end > Date.now();
+function closureData() {
+  const fs = [];
+  for (const s of store5.values()) for (const c of s.list || []) if (isOn(c)) {
+    if (c.pts.length > 2) fs.push({ type: 'Feature', properties: { what: c.what }, geometry: { type: 'LineString', coordinates: c.pts } });
+    fs.push({ type: 'Feature', properties: { what: c.what }, geometry: { type: 'Point', coordinates: c.pts[0] } });
+  }
+  return { type: 'FeatureCollection', features: fs };
+}
+function drawClosures() { if (styleReady) map.getSource('closures')?.setData(closureData()); }
+
+/* Which closures the route really drives into: same road, same direction, not just a crossing. */
+const TURNOFF = /ramp|fork|merge/;
+const PLAIN = /^(north|south|east|west|street|avenue|road|drive|lane|boulevard|highway|parkway|expressway|state|county|route|from|near|ramp|exit|with|closed|closure)$/;
+const keys = t => (t || '').toLowerCase().replace(/([a-z])-(\d)/g, '$1 $2').split(/[^a-z0-9]+/).filter(w => /^\d+[a-z]?$/.test(w) || (w.length > 3 && !PLAIN.test(w)));
+const turnGap = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
+function crossed(r, list) {
+  const [[x0, y0], [x1, y1]] = bounds(r.coords), m = .002, hits = [];
+  const onto = p => {
+    const kx = Math.cos(p[1] * RAD) * M; let best = { d: 60 };
+    for (let i = 0; i < r.coords.length - 1; i++) {
+      const a = r.coords[i], b = r.coords[i + 1], ay = (a[1] - p[1]) * M, by = (b[1] - p[1]) * M;
+      if ((ay > 60 && by > 60) || (ay < -60 && by < -60)) continue;
+      const ax = (a[0] - p[0]) * kx, dx = (b[0] - a[0]) * kx, dy = by - ay, len = dx * dx + dy * dy;
+      const t = len ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len)) : 0, d = Math.hypot(ax + t * dx, ay + t * dy);
+      if (d < best.d) best = { d, i, along: r.cum[i] + t * (r.cum[i + 1] - r.cum[i]) };
+    }
+    return best;
+  };
+  const stepAt = d => { let k = 0; while (k < r.steps.length - 2 && r.steps[k + 1].at <= d + 1) k++; return r.steps[k]; };
+  for (const c of list) {
+    if (!isOn(c, r.time * 1.2) || !c.pts.some(p => p[0] > x0 - m && p[0] < x1 + m && p[1] > y0 - m && p[1] < y1 + m)) continue;
+    const every = Math.ceil(c.pts.length / 24), pts = c.pts.filter((p, i) => i % every === 0 || i === c.pts.length - 1);
+    const on = pts.map(onto).filter(o => o.i != null); if (!on.length) continue;
+    const a = on[0].along, b = on[on.length - 1].along;
+    if (c.ramp) {
+      const st = stepAt(on[0].along);
+      if (c.exact && on[0].d < 16 && /ramp/.test(st.type)) hits.push({ c, from: a, to: a, block: true });
+      else if (r.steps.some(s => TURNOFF.test(s.type) && s.at > a - 500 && s.at < b + 500)) hits.push({ c, from: a, to: b, block: false });
+      continue;
+    }
+    const close = on.filter(o => o.d < 32);
+    if (close.length > 1 && close[close.length - 1].along - close[0].along >= 40) { hits.push({ c, from: close[0].along, to: close[close.length - 1].along, block: true }); continue; }
+    if (dist(c.pts[0], c.pts[c.pts.length - 1]) >= 40 || on[0].d > 32) continue; // a line that only meets the route at a corner, or runs the other way
+    const dir = bearing(r.coords[on[0].i], r.coords[on[0].i + 1]), road = keys(stepAt(a).road), name = keys(`${c.names || ''} ${c.what}`);
+    if ((c.dir != null && turnGap(c.dir, dir) > 100) || !road.some(w => name.includes(w))) continue;
+    hits.push({ c, from: a, to: a, block: true });
+  }
+  return hits.sort((p, q) => p.from - q.from);
+}
+/* Points in the middle of road segments inside the closure, so that the router blocks that road and not its cross streets. */
+function blockPoints(r, h) {
+  const out = [], n = Math.min(8, 1 + Math.floor((h.to - h.from) / 200));
+  for (let j = 0; j < n; j++) {
+    const d = h.from + (h.to - h.from) * (j + .5) / n; let i = 0; while (i < r.cum.length - 2 && r.cum[i + 1] <= d) i++;
+    const long = r.cum[i + 1] - r.cum[i] > 300, at = long ? d : (r.cum[i] + r.cum[i + 1]) / 2, t = (at - r.cum[i]) / ((r.cum[i + 1] - r.cum[i]) || 1);
+    out.push([r.coords[i][0] + t * (r.coords[i + 1][0] - r.coords[i][0]), r.coords[i][1] + t * (r.coords[i + 1][1] - r.coords[i][1])]);
+  }
+  return out;
+}
+async function fetchAround(a, b, avoid, heading) {
+  await myTurn();
+  const ll = p => ({ lat: +p[1].toFixed(6), lon: +p[0].toFixed(6) });
+  const q = { locations: [{ ...ll(a), ...(heading != null && { heading: Math.round(heading) % 360, heading_tolerance: 60 }) }, ll(b)], costing: 'auto', exclude_locations: avoid.slice(0, 50).map(ll),
+    format: 'osrm', shape_format: 'geojson', banner_instructions: false, voice_instructions: false };
+  const j = await (await fetch(`${VALHALLA}?json=${encodeURIComponent(JSON.stringify(q))}`)).json();
+  if (j.code !== 'Ok') throw Error(j.error || j.code);
+  return readRoute(j.routes[0]);
+}
+/* Checks a route and, where it can, swaps it for one that goes around. Whatever fails, the given route comes back. */
+async function clearOf(r, a, b, heading, now) {
+  const near = await closuresFor(r.coords, now), first = crossed(r, near.list), avoid = [];
+  const blocks = (x, hs) => hs.filter(h => h.block && h.from > 60 && h.to < x.total - 60);
+  let best = r, cur = r, hits = first;
+  for (let i = 0; i < 4 && blocks(cur, hits).length; i++) {
+    avoid.push(...blocks(cur, hits).flatMap(h => blockPoints(cur, h)));
+    try { cur = await fetchAround(a, b, avoid, heading); } catch { break; }
+    hits = crossed(cur, near.list);
+    if (!blocks(cur, hits).length) best = cur;
+  }
+  const left = best === r ? first : hits, out = best === r && cur === r ? best : { ...best };
+  out.check = { states: near.states, missing: near.missing, ahead: left.filter(h => h.block), ramps: left.filter(h => !h.block),
+    avoided: best === r ? [] : first.filter(h => h.block && !left.some(l => l.c === h.c)) };
+  return out;
+}
+async function checkPlan(r, n) {
+  const { from, to } = state;
+  r.check = { busy: true }; showRoute();
+  let s; try { s = await clearOf(r, from.at, to.at); } catch { s = { ...r, check: { states: [], missing: ['this area'], ahead: [], ramps: [], avoided: [] } }; }
+  if (n !== planN || state.route !== r) return;
+  if (state.nav) { r.check = s.check; state.nav.checked = 0; return; } // already driving: the check on the road takes over
+  const moved = s.coords !== r.coords, open = !!$('steps');
+  state.route = s; showRoute(open);
+  if (moved) { drawRoute(); requestAnimationFrame(() => fit(bounds([...s.coords, from.at, to.at]))); }
+}
+function closureNotes(r) {
+  const k = r.check; if (!k) return '';
+  if (k.busy) return '<p class="note">Checking for road closures</p>';
+  const names = hs => [...new Set(hs.map(h => h.c.what))], cut = hs => { const l = names(hs); return esc(l.slice(0, 3).join('; ')) + (l.length > 3 ? ` and ${l.length - 3} more` : ''); };
+  const and = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] || '';
+  let h = '';
+  if (k.ahead.length) h += `<p class="note bad">Closed on this route: ${cut(k.ahead)}. No way around it was found.</p>`;
+  if (k.avoided.length) h += `<p class="note ok">Going around a closure: ${cut(k.avoided)}</p>`;
+  if (k.ramps.length) h += `<p class="note">Closed ramp near your route: ${cut(k.ramps)}</p>`;
+  if (!h && k.states.length) h += `<p class="note">No closures reported on this route (${and(k.states)})</p>`;
+  if (k.missing.length) h += `<p class="note">Couldn't check ${and(k.missing)} for closures</p>`;
+  if (!k.states.length && !k.missing.length) h += '<p class="note">Closures are only checked in Illinois, Wisconsin and Florida</p>';
+  return h;
+}
+/* While driving: look again every five minutes and change course if something ahead has closed. */
+async function recheck(f) {
+  const n = state.nav, r = state.route; n.checked = Date.now();
+  let near; try { near = await closuresFor(r.coords); } catch { return; }
+  if (state.nav !== n || state.route !== r) return;
+  const fresh = crossed(r, near.list).filter(h => h.block && h.from > n.along + 150 && !n.told.has(h.c.what));
+  if (!fresh.length) return;
+  fresh.forEach(h => n.told.add(h.c.what));
+  const at = state.fix?.at || f.at, dir = f.speed > 3 ? f.heading : null;
+  let s; try { s = await clearOf(r, at, state.to.at, dir, true); } catch { return; }
+  if (state.nav !== n || state.route !== r) return;
+  if (s.coords === r.coords) return speak(`Closure reported ahead. ${fresh[0].c.what}. No way around it was found.`);
+  takeRoute(s, at, `Road closed ahead. ${fresh[0].c.what}. Taking another way. ${s.steps[0].text}`);
+}
+function takeRoute(r, at, say) {
+  const n = state.nav; state.route = r; state.from = { ...ME, at }; drawRoute();
+  Object.assign(n, { seg: 0, along: 0, k: 0, spoken: 0, lost: 0, slack: Math.min(150, dist(at, r.coords[0])) });
+  speak(say, true);
+}
+
 /* ---------- location ---------- */
 let watchId = null, waiting = [];
 function locate() {
@@ -513,6 +706,7 @@ let muted = !!store.get('nogglemaps.muted'), lock = null;
 function speak(t, now) {
   if (muted || !window.speechSynthesis) return;
   if (now) speechSynthesis.cancel(); // a turn that is due cuts off anything still being said
+  t = t.replace(/\b([NSEW])B\b/g, (m, d) => ({ N: 'northbound', S: 'southbound', E: 'eastbound', W: 'westbound' })[d]);
   const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; speechSynthesis.speak(u);
 }
 async function keepAwake() { try { if (state.nav && !document.hidden) lock = await navigator.wakeLock?.request('screen'); } catch {} }
@@ -524,7 +718,7 @@ const FEEL = { car: { far: 800, near: 60, off: 45, zoom: 16.6 }, bike: { far: 20
 function begin(live) {
   if (!map || !state.route) return;
   const r = state.route;
-  state.nav = { live, seg: 0, along: 0, k: 0, spoken: 0, lost: 0, tried: 0, follow: true, slack: live && state.fix ? Math.min(150, dist(state.fix.at, r.coords[0])) : 0, last: null, sim: null };
+  state.nav = { live, seg: 0, along: 0, k: 0, spoken: 0, lost: 0, tried: 0, follow: true, checked: r.check && !r.check.busy ? Date.now() : 0, told: new Set((r.check?.ahead || []).map(h => h.c.what)), slack: live && state.fix ? Math.min(150, dist(state.fix.at, r.coords[0])) : 0, last: null, sim: null };
   document.body.classList.add('nav'); $('sign').hidden = $('trip').hidden = false; $('toast').hidden = true;
   mark('from'); paintMe(); keepAwake();
   speak(r.steps[0].text);
@@ -619,6 +813,7 @@ function onFix(f) {
   trip[1].textContent = `${fmtDist(left)}, ${n.live ? `arrive ${arrival(secs)}` : 'preview'}`;
 
   if (n.live && n.lost >= 3 && Date.now() - n.tried > 8000) reroute(f);
+  else if (n.live && state.mode === 'car' && !lost && Date.now() - n.checked > 300000) recheck(f);
 }
 function follow(p) {
   map.easeTo({ center: p.at, bearing: p.dir, pitch: 50, zoom: FEEL[state.mode].zoom, offset: [0, innerHeight * .2], duration: 1000, easing: t => t });
@@ -630,9 +825,10 @@ async function reroute(f) {
   try { r = await fetchRoute(f.at, state.to.at, state.mode, moving ? f.heading : null); }
   catch { if (moving) try { r = await fetchRoute(f.at, state.to.at, state.mode); } catch {} }
   if (!r || state.nav !== n) return;
-  state.route = r; state.from = { ...ME, at: f.at }; drawRoute();
-  Object.assign(n, { seg: 0, along: 0, k: 0, spoken: 0, lost: 0, slack: Math.min(150, dist(f.at, r.coords[0])) });
-  speak(`New route. ${r.steps[0].text}`, true);
+  if (state.mode === 'car') try { r = await clearOf(r, f.at, state.to.at, moving ? f.heading : null, true); } catch {}
+  if (state.nav !== n) return;
+  (r.check?.ahead || []).forEach(h => n.told.add(h.c.what));
+  takeRoute(r, f.at, `New route. ${r.steps[0].text}`);
 }
 paintMute(); paintFind(); paintMe();
 }
