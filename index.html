@@ -148,19 +148,23 @@ const wide = () => innerWidth >= 720;
 /* ---------- units ---------- */
 const miles = /-(US|GB|LR|MM)\b/i.test(navigator.language || 'en-US');
 const near = (n, to) => Math.max(to, Math.round(n / to) * to);
-function fmtDist(m, say) {
+/* Spoken distances are the round ones people can picture; the screen is a little finer. */
+function sayDist(m) {
+  const pick = (v, steps) => steps.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
+  if (!miles) return m < 900 ? `${pick(m, [50, 100, 200, 300, 500, 800])} meters` : m < 1300 ? '1 kilometer' : `${m < 2800 ? Math.round(m / 500) / 2 : Math.round(m / 1000)} kilometers`;
+  const ft = m * 3.28084, mi = m / 1609.344;
+  if (ft < 1150) return `${pick(ft, [100, 200, 300, 500, 800, 1000])} feet`;
+  if (mi < .9) return pick(mi, [.25, .5, .75]) === .25 ? 'a quarter mile' : pick(mi, [.25, .5, .75]) === .5 ? 'half a mile' : 'three quarters of a mile';
+  return mi < 1.25 ? '1 mile' : `${mi < 2.75 ? Math.round(mi * 2) / 2 : Math.round(mi)} miles`;
+}
+function fmtDist(m) {
   if (miles) {
     const ft = m * 3.28084, mi = m / 1609.344;
-    if (ft < 1000) return `${near(ft, ft < 100 ? 10 : 50)} ${say ? 'feet' : 'ft'}`;
-    if (!say) return `${mi < 10 ? mi.toFixed(1) : Math.round(mi).toLocaleString()} mi`;
-    if (mi < .35) return 'a quarter mile';
-    if (mi < .65) return 'half a mile';
-    const v = mi < 10 ? +mi.toFixed(1) : Math.round(mi);
-    return v === 1 ? '1 mile' : `${v} miles`;
+    if (ft < 950) return `${near(ft, ft < 100 ? 10 : ft < 475 ? 50 : 100)} ft`;
+    return `${mi < 10 ? mi.toFixed(1) : Math.round(mi).toLocaleString()} mi`;
   }
-  if (m < 950) return `${near(m, m < 100 ? 10 : 50)} ${say ? 'meters' : 'm'}`;
-  const v = m < 9950 ? +(m / 1000).toFixed(1) : Math.round(m / 1000);
-  return say ? `${v} kilometer${v === 1 ? '' : 's'}` : `${v.toLocaleString()} km`;
+  if (m < 950) return `${near(m, m < 100 ? 10 : m < 475 ? 50 : 100)} m`;
+  return `${(m < 9950 ? +(m / 1000).toFixed(1) : Math.round(m / 1000)).toLocaleString()} km`;
 }
 function fmtTime(s) {
   const n = Math.max(1, Math.round(s / 60));
@@ -796,6 +800,8 @@ function pointAt(d) {
   const t = cum[b] > cum[a] ? Math.min(1, (d - cum[a]) / (cum[b] - cum[a])) : 0;
   return { at: [coords[a][0] + t * (coords[b][0] - coords[a][0]), coords[a][1] + t * (coords[b][1] - coords[a][1])], dir: bearing(coords[a], coords[b]) };
 }
+/* Merges and roads that just carry on are called once, when they come up, with no distance. */
+const simple = s => s.type === 'merge' || (/^(new name|continue|turn)$/.test(s.type) && (!s.mod || s.mod === 'straight'));
 function onFix(f) {
   const n = state.nav, r = state.route, feel = FEEL[state.mode], hit = snap(f.at);
   n.slack = Math.min(n.slack, hit.d);
@@ -820,8 +826,8 @@ function onFix(f) {
       if (n.spoken < 2 && n.called !== about) speak(both ? `${next.text}, then ${low(after.text)}` : next.text, { urgent: true, about, ok: same });
       if (both) n.called = `${r.length}/${k + 2}`;
       n.spoken = 2;
-    } else if (d <= feel.far && n.spoken < 1 && n.called !== about) {
-      const text = () => `In ${fmtDist(Math.max(0, next.at - n.along), true)}, ${low(next.text)}`;
+    } else if (d <= feel.far && n.spoken < 1 && n.called !== about && !simple(next)) {
+      const text = () => `In ${sayDist(Math.max(0, next.at - n.along))}, ${low(next.text)}`;
       /* Only when there is time to finish it before the turn itself is called. */
       if ((d - soon) / Math.max(1, f.speed) * 1000 > talkTime(text()) + 1500) { speak(text, { about, ok: () => same() && n.spoken < 2 }); n.spoken = 1; }
     }
