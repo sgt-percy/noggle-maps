@@ -1,6 +1,6 @@
 # Noggle Maps
 
-A pared-down map of the whole world: search, directions and spoken turn-by-turn navigation. It is one HTML file with no build step, no accounts and no API keys.
+A pared-down map of the whole world: search, directions and spoken turn-by-turn navigation. It is one HTML file, plus one sheet of artwork for the pirate map, with no build step, no accounts and no API keys.
 
 ## Use it
 
@@ -37,3 +37,7 @@ All map data is © [OpenStreetMap](https://www.openstreetmap.org/copyright) cont
 | Florida closures | Florida DOT work zone feed |
 
 These are free shared services meant for light use. The routing server allows at most one request a second, which the app keeps to, and needs its attribution and "Fix the map" link left in place. For a public launch, use your own servers or a paid provider.
+
+## Artwork
+
+`beasts.webp` holds the engraved creatures for the pirate map. They are original drawings made by the scripts in `art/`: run `python3 art/beasts.py NAME` (needs numpy, scipy, opencv-python and Pillow) to draw one again.
